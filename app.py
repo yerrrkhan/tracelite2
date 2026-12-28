@@ -149,7 +149,7 @@ def render_graph(nodes, edges):
         mode="markers+text", text=[n["label"] for n in nodes], textposition="top center",
         textfont=dict(color="#dce9fa", size=10), hovertext=[n["id"] for n in nodes], hoverinfo="text",
         marker=dict(size=19, color="#43d9cf", line=dict(width=2, color="#0b2534"),
-                    shadow=None),
+                    ),
     ))
     fig.update_layout(
         height=510, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
