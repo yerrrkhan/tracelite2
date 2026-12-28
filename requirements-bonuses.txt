@@ -1,0 +1,4 @@
+# Add these dependencies to the existing requirements.txt if not already present
+networkx>=3.2,<4
+plotly>=5.20,<7
+reportlab>=4.0,<5
