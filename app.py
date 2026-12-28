@@ -89,46 +89,173 @@ def fmt_number(value):
         return str(value)
 
 
+
 def render_table(df, key, max_rows=300):
     if df is None or df.empty:
         st.info("No records to display.")
         return
-    query = st.text_input("Search records", key=f"search_{key}", placeholder="Search transaction, account, city, reason…")
-    view = df.copy()
+
+    page_size = 25
+    page_key = f"page_{key}"
+    query_key = f"search_{key}"
+    previous_query_key = f"previous_query_{key}"
+
+    query = st.text_input(
+        "Search records",
+        key=query_key,
+        placeholder="Search transaction, account, city, reason..."
+    )
+
+    # Reset pagination when search changes
+    if st.session_state.get(previous_query_key) != query:
+        st.session_state[previous_query_key] = query
+        st.session_state[page_key] = 0
+
+    view = df
+
+    # Search
     if query.strip():
-        mask = view.astype(str).apply(lambda col: col.str.contains(query.strip(), case=False, na=False, regex=False)).any(axis=1)
+        mask = view.astype(str).apply(
+            lambda col: col.str.contains(
+                query.strip(),
+                case=False,
+                na=False,
+                regex=False
+            )
+        ).any(axis=1)
+
         view = view[mask]
-    score_col = next((c for c in view.columns if str(c).lower() == "risk_score"), None)
+
+    # Risk sorting
+    score_col = next(
+        (c for c in view.columns if str(c).lower() == "risk_score"),
+        None
+    )
+
     if score_col:
-        order = st.selectbox("Sort by risk", ["Highest risk first", "Lowest risk first"], key=f"sort_{key}")
-        view = view.sort_values(score_col, ascending=order == "Lowest risk first", kind="stable")
-    st.caption(f"{min(len(view), max_rows):,} of {len(view):,} records shown")
-    view = view.head(max_rows)
-    headers = "".join(f"<th>{html.escape(str(c).replace('_', ' ').title())}</th>" for c in view.columns)
+        order = st.selectbox(
+            "Sort by risk",
+            ["Highest risk first", "Lowest risk first"],
+            key=f"sort_{key}"
+        )
+
+        view = view.sort_values(
+            score_col,
+            ascending=order == "Lowest risk first",
+            kind="stable"
+        )
+
+    total = len(view)
+    total_pages = max(1, (total + page_size - 1) // page_size)
+
+    page = min(
+        st.session_state.get(page_key, 0),
+        total_pages - 1
+    )
+
+    start = page * page_size
+    end = min(start + page_size, total)
+
+    page_df = view.iloc[start:end]
+
+    st.caption(
+        f"Showing {start + 1 if total else 0}–{end} "
+        f"of {total:,} records"
+    )
+
+    # Render only current page
+    headers = "".join(
+        f"<th>{html.escape(str(c).replace('_', ' ').title())}</th>"
+        for c in page_df.columns
+    )
+
     body = []
-    for _, row in view.iterrows():
+
+    for _, row in page_df.iterrows():
         cells = []
-        for col in view.columns:
+
+        for col in page_df.columns:
             value = row[col]
-            try:
-                missing = pd.isna(value)
-                value_text = "" if isinstance(missing, bool) and missing else str(value)
-            except (TypeError, ValueError):
+
+            if isinstance(value, (list, tuple, dict)):
                 value_text = str(value)
+            else:
+                try:
+                    missing = pd.isna(value)
+                    value_text = "" if missing else str(value)
+                except (TypeError, ValueError):
+                    value_text = str(value)
+
             cls = ""
+
             if score_col and col == score_col:
                 try:
                     score = float(value)
-                    cls = "risk-high" if score >= 70 else "risk-mid" if score >= 40 else "risk-low"
+                    cls = (
+                        "risk-high" if score >= 70
+                        else "risk-mid" if score >= 40
+                        else "risk-low"
+                    )
                 except (TypeError, ValueError):
                     pass
+
             if str(col).lower() == "risk_level":
                 level = value_text.lower()
-                cls = "risk-high" if level == "high" else "risk-mid" if level == "medium" else "risk-low"
+                cls = (
+                    "risk-high" if level == "high"
+                    else "risk-mid" if level == "medium"
+                    else "risk-low"
+                )
                 value_text = value_text.upper()
-            cells.append(f'<td class="{cls}"><div class="cell-text">{html.escape(value_text)}</div></td>')
+
+            cells.append(
+                f'<td class="{cls}">'
+                f'<div class="cell-text">{html.escape(value_text)}</div>'
+                '</td>'
+            )
+
         body.append("<tr>" + "".join(cells) + "</tr>")
-    st.markdown('<div class="table-shell"><table class="analyst-table"><thead><tr>' + headers + '</tr></thead><tbody>' + ''.join(body) + '</tbody></table></div>', unsafe_allow_html=True)
+
+    if total:
+        st.markdown(
+            '<div class="table-shell"><table class="analyst-table">'
+            '<thead><tr>' + headers + '</tr></thead>'
+            '<tbody>' + ''.join(body) + '</tbody>'
+            '</table></div>',
+            unsafe_allow_html=True
+        )
+    else:
+        st.info("No matching records found.")
+
+    # Pagination controls
+    col1, col2, col3 = st.columns([1, 2, 1])
+
+    with col1:
+        if st.button(
+            "← Previous",
+            key=f"prev_{key}",
+            disabled=page == 0,
+            use_container_width=True
+        ):
+            st.session_state[page_key] = page - 1
+            st.rerun()
+
+    with col2:
+        st.markdown(
+            f"<div style='text-align:center;padding:8px;color:#91a2ba'>"
+            f"Page {page + 1} of {total_pages}</div>",
+            unsafe_allow_html=True
+        )
+
+    with col3:
+        if st.button(
+            "Next →",
+            key=f"next_{key}",
+            disabled=page >= total_pages - 1,
+            use_container_width=True
+        ):
+            st.session_state[page_key] = page + 1
+            st.rerun()
 
 
 def normalize_graph_data(graph_data):
