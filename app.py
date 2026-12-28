@@ -8,7 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from backend.service import TraceAnalyzer
-
+from backend.bonuses.streamlit_ui import render_bonus_pages
 st.set_page_config(page_title="TRACE Lite | Investigation Intelligence", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
 
 # ----------------------------- VISUAL SYSTEM -----------------------------
@@ -373,8 +373,12 @@ if st.session_state.get("file_hash") != file_hash:
             st.stop()
 
 analyzer = st.session_state["analyzer"]
+
+render_bonus_pages(analyzer)
+
 try:
     stats = analyzer.get_stats()
+    
     all_scored = analyzer.get_transactions()
     suspicious = analyzer.get_suspicious_transactions(70)
     account_scores = analyzer.get_accounts()
