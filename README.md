@@ -62,3 +62,12 @@ Scores are capped at 100. Levels: low 0–39, medium 40–69, high 70–100. The
 - City and channel are not used as standalone risk reasons.
 - A risk score is an analyst-review hint, not a determination of wrongdoing.
 - `results.csv` contains exactly `transaction_id,risk_score` for each input transaction.
+
+
+## Additional team feature: Impossible Travel
+The backend compares consecutive transactions from the same sender. If the
+recorded city changes within 60 minutes, the later transaction receives a
+20-point review signal and an explanation containing both cities and the
+time gap. This is not proof that a person physically travelled: the city field
+may represent a terminal, merchant, or routing location. Treat it only as a
+prompt for human review.
