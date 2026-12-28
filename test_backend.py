@@ -2,23 +2,40 @@ from pathlib import Path
 import pandas as pd
 from backend.service import TraceAnalyzer
 
+
+def main():
+    analyzer = TraceAnalyzer(Path(__file__).parent / "transactions.csv")
+    scored = analyzer.get_transactions()
+    assert len(scored) == 1000
+    assert scored["transaction_id"].is_unique
+    assert scored["risk_score"].between(0, 100).all()
+    assert set(scored["risk_level"].unique()) <= {"low", "medium", "high"}
+    assert len(analyzer.get_transactions(risk_level="low")) == 970
+    assert len(analyzer.get_transactions(risk_level="medium")) == 19
+    assert len(analyzer.get_transactions(risk_level="high")) == 11
+    assert len(analyzer.get_accounts()) == 205
+    first_id = str(scored.iloc[0]["transaction_id"])
+    assert analyzer.get_transaction(first_id)["transaction_id"] == first_id
+
+    # The official case export schema remains unchanged.
+    case_file = Path(__file__).parent / "_test_results.csv"
+    analyzer.save_results(case_file)
+    case = pd.read_csv(case_file)
+    assert list(case.columns) == ["transaction_id", "risk_score"]
+    assert len(case) == 1000
+    case_file.unlink()
+
+    # The analyst export contains all records plus level and explanation.
+    full_file = Path(__file__).parent / "_test_full.csv"
+    analyzer.save_detailed_results(full_file)
+    full = pd.read_csv(full_file)
+    assert len(full) == 1000
+    assert {"risk_score", "risk_level", "reason_text"}.issubset(full.columns)
+    full_file.unlink()
+
+    print("PASS: 1,000 transactions, 205 accounts, 3 risk levels, transaction lookup, both exports.")
+    print("Risk distribution:", scored["risk_level"].value_counts().to_dict())
+
+
 if __name__ == "__main__":
-    analyzer = TraceAnalyzer("data/transactions.csv")
-    stats = analyzer.get_stats()
-    print("STATS:", stats)
-    print("TOP RISKS:")
-    print(analyzer.get_suspicious_transactions(70)[[
-        "transaction_id", "sender_account", "receiver_account", "amount", "risk_score", "reason_text"
-    ]].head(20).to_string(index=False))
-
-    circular = analyzer.scored[analyzer.scored.features.map(lambda f: bool(f.get("circular_return")))]
-    print("CIRCULAR RETURN EXAMPLES:")
-    print(circular[["transaction_id", "sender_account", "receiver_account", "amount", "risk_score", "reason_text"]].to_string(index=False))
-
-    output = analyzer.save_results("results.csv")
-    check = pd.read_csv(output)
-    assert list(check.columns) == ["transaction_id", "risk_score"]
-    assert len(check) == 1000
-    assert check["transaction_id"].is_unique
-    assert check["risk_score"].between(0, 100).all()
-    print(f"Validated {len(check)} result rows in {Path(output)}")
+    main()
