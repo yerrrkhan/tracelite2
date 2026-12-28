@@ -1,6 +1,7 @@
 from __future__ import annotations
 import numpy as np
 import pandas as pd
+from .impossible_travel import detect_impossible_travel
 
 # Transparent, deterministic rule weights. These are initial heuristic weights,
 # not trained probabilities and not a substitute for the organizer's hidden labels.
@@ -14,6 +15,7 @@ WEIGHTS = {
     "circular_return": 30,  # Funds return to their original sender through an account chain.
     "high_absolute_amount": 10,
     "multi_hop_relay": 15,
+    "impossible_travel": 20,
 }
 
 def _level(score: int) -> str:
@@ -37,6 +39,26 @@ def analyze_transactions(df: pd.DataFrame) -> pd.DataFrame:
             d.at[i, "risk_score"] += WEIGHTS[key]
             d.at[i, "reasons"] = d.at[i, "reasons"] + [reason]
             d.at[i, "features"] = {**d.at[i, "features"], key: True}
+
+    # Team-added signal: consecutive transactions from the same sender
+    # recorded in different cities within 60 minutes.
+    travel_alerts = detect_impossible_travel(d, max_gap_minutes=60)
+    travel_by_id = travel_alerts.set_index("transaction_id").to_dict("index")
+    travel_mask = d["transaction_id"].isin(travel_by_id)
+    add(travel_mask, "impossible_travel", "Смена города между последовательными операциями менее чем за 60 минут")
+    for tx_id, details in travel_by_id.items():
+        row_index = d.index[d["transaction_id"].eq(tx_id)]
+        if len(row_index):
+            i = row_index[0]
+            d.at[i, "reasons"][-1] = details["reason"]
+            d.at[i, "features"] = {
+                **d.at[i, "features"],
+                "impossible_travel": {
+                    "previous_city": details["previous_city"],
+                    "city": details["city"],
+                    "gap_minutes": round(float(details["gap_minutes"]), 1),
+                },
+            }
 
     # 1) Amount anomaly against the sender's own median, with a minimum sample size.
     sender_median = d.groupby("sender_account")["amount"].transform("median")
