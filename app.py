@@ -8,7 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from backend.service import TraceAnalyzer
-from backend.bonuses.streamlit_ui import render_bonus_pages
+
 st.set_page_config(page_title="TRACE Lite | Investigation Intelligence", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
 
 # ----------------------------- VISUAL SYSTEM -----------------------------
@@ -373,12 +373,8 @@ if st.session_state.get("file_hash") != file_hash:
             st.stop()
 
 analyzer = st.session_state["analyzer"]
-
-render_bonus_pages(analyzer)
-
 try:
     stats = analyzer.get_stats()
-    
     all_scored = analyzer.get_transactions()
     suspicious = analyzer.get_suspicious_transactions(70)
     account_scores = analyzer.get_accounts()
@@ -391,15 +387,16 @@ st.markdown('<div class="section-kicker">CASE OVERVIEW</div><div class="section-
 summary = [
     ("Transactions", fmt_number(stats.get("total_transactions", len(getattr(analyzer, "transactions", [])))), "Records analyzed"),
     ("Accounts", fmt_number(stats.get("total_accounts", "—")), "Unique sender / receiver accounts"),
+        ("Total amount", f"{fmt_number(stats.get('total_amount', '—'))} ₸", "Total turnover"),
     ("High-risk transactions", fmt_number(stats.get("high_risk_transactions", len(suspicious))), "Risk score ≥ 70"),
     ("High-risk accounts", fmt_number(stats.get("high_risk_accounts", "—")), "Account-level risk score ≥ 70"),
 ]
-cols = st.columns(4)
+cols = st.columns(5)
 for col, item in zip(cols, summary):
     with col:
         metric_card(*item)
 
-with st.expander("Dataset details"):
+with st.expander("Dataset details",expanded=True):
     st.write(f"**Loaded file:** {st.session_state.get('file_name', uploaded_file.name)}")
     st.write(f"**Period:** {stats.get('date_from', '—')} → {stats.get('date_to', '—')}")
     st.write(f"**Total amount:** {fmt_number(stats.get('total_amount', '—'))}")
