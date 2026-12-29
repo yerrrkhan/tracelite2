@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from backend.service import TraceAnalyzer
+from backend.bonuses.streamlit_ui import render_bonus_pages
 
 st.set_page_config(page_title="TRACE Lite | Investigation Intelligence", page_icon="◈", layout="wide", initial_sidebar_state="expanded")
 
@@ -518,5 +519,7 @@ with tab_data:
     if full_path and os.path.exists(full_path):
         with open(full_path, "rb") as file:
             st.download_button("Download full analyst report", file.read(), file_name="trace_lite_full_analysis.csv", mime="text/csv", key="download_full_export")
-
+# BONUS FEATURES
+st.markdown("---")
+render_bonus_pages(analyzer)
 st.markdown('<div class="footer"><span>TRACE LITE · FINANCIAL INTELLIGENCE</span><span>Follow the money. Reveal the network. Protect the people.</span></div>', unsafe_allow_html=True)
